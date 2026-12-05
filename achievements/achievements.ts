@@ -279,6 +279,15 @@ const achievements: Achievement[] = [
 		value: 1000,
 	},
 	{
+		id: 'reaction-koresuki-5-first-reaction-10000',
+		difficulty: 'professional',
+		title: 'これすき上人',
+		condition: '「5人以上から:koresuki:でリアクションされたメッセージに最初にリアクションする」を10000回達成する',
+		category: 'reactions',
+		counter: 'reaction-koresuki-5-first-reaction',
+		value: 10000,
+	},
+	{
 		id: 'reaction-koresuki-10-first-reaction-1',
 		difficulty: 'hard',
 		title: '流行の火付け役',
