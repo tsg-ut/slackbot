@@ -1,4 +1,4 @@
-import assert from 'assert';
+import assert from 'node:assert';
 import axios from 'axios';
 import { JSDOM } from 'jsdom';
 
@@ -28,22 +28,22 @@ export const parseAdventarPage = (
   const header = getElement(document, '.calendar-detailHeader');
   const title = getElement(header, 'h1').textContent as string;
 
-  const matchedYear = title.match(/(\d+)$/);
+  const matchedYear = /(\d{4})$/.exec(title);
   assert(matchedYear, `Year not found in title: ${title}`);
-  const year = parseInt(matchedYear[1], 10);
+  const year = Number.parseInt(matchedYear[1], 10);
 
-  const entryList = Array<AdventarArticle | null>(26).fill(null);
+  const entryList = new Array<AdventarArticle | null>(26).fill(null);
   const items = document.querySelectorAll('.EntryList-item');
 
   // Without this check, a markup change would look like every entry being
   // cancelled and flood the channel with notifications.
-  const matchedCount = header.textContent?.match(/登録数\s*(\d+)\//);
+  const matchedCount = /登録数\s*(\d+)\//.exec(header.textContent ?? '');
   assert(matchedCount, 'Entry count not found');
-  assert.strictEqual(items.length, parseInt(matchedCount[1], 10));
+  assert.strictEqual(items.length, Number.parseInt(matchedCount[1], 10));
 
   for (const item of Array.from(items)) {
     // The date is written like "12/1"
-    const date = parseInt(
+    const date = Number.parseInt(
       getElement(item, '.EntryList-date').textContent?.split('/')[1] ?? '',
       10
     );
@@ -51,7 +51,7 @@ export const parseAdventarPage = (
 
     const userLink = getElement(item, '.EntryList-user a');
     const user = {
-      uid: parseInt(userLink.getAttribute('href')?.split('/').pop() ?? '', 10),
+      uid: Number.parseInt(userLink.getAttribute('href')?.split('/').pop() ?? '', 10),
       name: userLink.textContent as string,
       iconURI: getElement(item, '.EntryList-user img').getAttribute(
         'src'

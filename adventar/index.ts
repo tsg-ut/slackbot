@@ -15,23 +15,27 @@ const log = logger.child({ bot: 'adventar' });
 // Titles and user names come from an external site, so they must not be able to
 // inject mentions or links into messages
 const escapeText = (text: string) =>
-  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
 const formatCalendarLink = ({ pageID, title }: AdventarCalendarSnapshot) =>
   `『<https://adventar.org/calendars/${pageID}|*${escapeText(title)}*>』`;
 
-export default async ({
+const adventar = async ({
   eventClient,
   webClient: slack,
 }: SlackInterface): Promise<void> => {
-  const postMessage = async (text: string, unfurl_links = false) => {
-    await slack.chat.postMessage({
-      text,
-      channel: process.env.CHANNEL_SANDBOX as string,
-      username: 'Advent Calendar',
-      icon_emoji: 'calendar',
-      unfurl_links,
-    });
+  const postMessage = (text: string, unfurl_links = false) => {
+    slack.chat
+      .postMessage({
+        text,
+        channel: process.env.CHANNEL_SANDBOX as string,
+        username: 'Advent Calendar',
+        icon_emoji: 'calendar',
+        unfurl_links,
+      })
+      .catch(error => {
+        log.error('Failed to post message', error);
+      });
   };
 
   const state = await State.init<{ calendars: AdventarCalendarSnapshot[] }>(
@@ -160,3 +164,5 @@ export default async ({
     }
   });
 };
+
+export default adventar;
