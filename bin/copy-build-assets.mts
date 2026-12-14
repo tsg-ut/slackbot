@@ -1,10 +1,15 @@
 import {spawnSync} from 'node:child_process';
-import {mkdir, copyFile, access} from 'node:fs/promises';
+import {mkdir, copyFile, access, readdir} from 'node:fs/promises';
 import path from 'node:path';
 
 // git ls-files では取得できないが .build/ へのコピーが必要なファイル（存在する場合のみコピー）
 const EXTRA_FILES = [
     'emoxpand/bigemojis.json',
+];
+
+// gitignore されているが実行時に必要なファイルを含むディレクトリ（直下のファイルをすべてコピーする）
+const EXTRA_DIRECTORIES = [
+    'shogi/boards',
 ];
 
 const EXCLUDE_PATTERNS = [
@@ -79,4 +84,17 @@ for (const f of extraFilesToCopy) {
     await copy(f, path.join('.build', f));
 }
 
-console.log(`Done: ${trackedFiles.length} tracked + ${extraFilesToCopy.length} extra file(s) copied.`);
+const extraDirectoryFiles = (await Promise.all(EXTRA_DIRECTORIES.map(async (dir) => {
+    if (!await exists(dir)) {
+        return [];
+    }
+    return (await readdir(dir, {withFileTypes: true}))
+        .filter((entry) => entry.isFile())
+        .map((entry) => path.join(dir, entry.name));
+}))).flat();
+
+for (const f of extraDirectoryFiles) {
+    await copy(f, path.join('.build', f));
+}
+
+console.log(`Done: ${trackedFiles.length} tracked + ${extraFilesToCopy.length + extraDirectoryFiles.length} extra file(s) copied.`);
