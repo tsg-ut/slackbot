@@ -11,7 +11,7 @@ import Shogi from 'shogi9.js';
 import type {IMove} from 'shogi9.js';
 import Color from 'shogi9.js/lib/Color.js';
 import Piece from 'shogi9.js/lib/Piece.js';
-import sqlite from 'sqlite';
+import {open} from 'sqlite';
 import type {Database} from 'sqlite';
 import sqlite3 from 'sqlite3';
 import {unlock, increment} from '../achievements/index.js';
@@ -375,7 +375,7 @@ export default ({eventClient, webClient: slack}: SlackInterface) => {
 
 			const databases = await fs.readdir(path.resolve(__dirname, 'boards'));
 			const database = sample(databases);
-			state.db = await sqlite.open({
+			state.db = await open({
 				filename: path.join(__dirname, 'boards', database),
 				driver: sqlite3.Database,
 			});
@@ -434,7 +434,7 @@ export default ({eventClient, webClient: slack}: SlackInterface) => {
 				await end(Color.White);
 			}
 
-			state.db = await sqlite.open({
+			state.db = await open({
 				filename: path.resolve(__dirname, 'boards', state.previousDatabase),
 				driver: sqlite3.Database,
 			});
