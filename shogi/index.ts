@@ -358,19 +358,15 @@ export default ({eventClient, webClient: slack}: SlackInterface) => {
 				return;
 			}
 			let matches: RegExpMatchArray | null = null;
-			let condition = '';
+			let operator: '=' | '>' = '>';
+			let depth = 5;
 			if ((matches = text.match(/^(?<count>\d+)手(?:詰め|必勝将棋)$/))) {
-				condition = `depth = ${(parseInt(
-					matches.groups.count.replace(/^0+/, ''),
-				) || 0) + 1}`;
+				operator = '=';
+				depth = (parseInt(matches.groups.count.replace(/^0+/, '')) || 0) + 1;
 			} else if (
 				(matches = text.match(/^(?<count>\d+)手以上(?:詰め|必勝将棋)$/))
 			) {
-				condition = `depth > ${parseInt(
-					matches.groups.count.replace(/^0+/, ''),
-				) || 0}`;
-			} else {
-				condition = 'depth > 5';
+				depth = parseInt(matches.groups.count.replace(/^0+/, '')) || 0;
 			}
 
 			const databases = await fs.readdir(path.resolve(__dirname, 'boards'));
@@ -379,14 +375,10 @@ export default ({eventClient, webClient: slack}: SlackInterface) => {
 				filename: path.join(__dirname, 'boards', database),
 				driver: sqlite3.Database,
 			});
-			// condition is built from parseInt() values or fixed strings, so SQL injection is not possible
-			const data = await state.db.get(oneLine` // NOSONAR
-				SELECT *
-				FROM boards
-				WHERE result = 1 AND ${condition}
-				ORDER BY is_good DESC, RANDOM()
-				LIMIT 1
-			`);
+			const data = await state.db.get(
+				`SELECT * FROM boards WHERE result = 1 AND depth ${operator} ? ORDER BY is_good DESC, RANDOM() LIMIT 1`,
+				depth,
+			);
 			if (data === undefined) {
 				await slack.chat.postMessage({
 					channel: process.env.CHANNEL_SANDBOX,
