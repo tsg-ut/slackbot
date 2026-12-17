@@ -176,7 +176,7 @@ export default ({eventClient, webClient: slack}: SlackInterface) => {
 			reply_broadcast: true,
 		});
 
-		if (log.length === state.previousTurns) {
+		if (color === Color.Black && log.length === state.previousTurns) {
 			await slack.chat.postMessage({
 				channel: process.env.CHANNEL_SANDBOX,
 				text: '最短勝利:tada:',

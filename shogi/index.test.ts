@@ -37,4 +37,30 @@ describe('shogi', () => {
 		expect(message.text).toMatch(/手必勝/);
 		expect('attachments' in message && message.attachments).toHaveLength(1);
 	});
+
+	it('does not announce 最短勝利 when the bot wins in the shortest number of moves', async () => {
+		(sqlite as any).records = [
+			{
+				board: Buffer.from('000000000000000000000000', 'hex'),
+				result: 1,
+				depth: 1,
+				routes: 90,
+				is_good: 1,
+			},
+		];
+		const texts: string[] = [];
+		slack.on('chat.postMessage', (message: {text?: string}) => {
+			if (message.text) {
+				texts.push(message.text);
+			}
+		});
+
+		await slack.getResponseTo('将棋');
+		slack.postMessage('投了', {thread_ts: slack.fakeTimestamp});
+
+		await vi.waitFor(() => {
+			expect(texts.some((text) => text.includes('後手9マスしょうぎ名人'))).toBe(true);
+		}, {timeout: 5000});
+		expect(texts.some((text) => text.includes('最短勝利'))).toBe(false);
+	});
 });
