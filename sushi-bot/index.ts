@@ -6,6 +6,10 @@ import type {SlackInterface} from '../lib/slack';
 import {scoreTimeOfDay, getReactionName, timeOfDayDefinitions} from './time-scoring';
 
 import State from '../lib/state';
+import logger from '../lib/logger';
+import {initSettings, type ReactionCategory} from './settings';
+import {normalizeClockCommand} from './alias';
+import {initWakeup} from './wakeup';
 
 interface CounterStateObj {
 	data: {[index: string]: number};
@@ -83,7 +87,8 @@ function numToEmoji(num: number) {
 	}
 }
 
-export default async function ({eventClient, webClient: slack}: SlackInterface) {
+export default async function (clients: SlackInterface) {
+	const {eventClient, webClient: slack} = clients;
 	const [
 		sushiCounter,
 		suspendCounter,
@@ -92,6 +97,7 @@ export default async function ({eventClient, webClient: slack}: SlackInterface) 
 		dailyexerciseCounter,
 		exerciseCounter,
 		kasuCounter,
+		settings,
 	] = await Promise.all([
 		Counter.init('sushi'),
 		Counter.init('suspend'),
@@ -100,7 +106,9 @@ export default async function ({eventClient, webClient: slack}: SlackInterface) 
 		Counter.init('dailyexercise'),
 		Counter.init('exercise'),
 		Counter.init('kasu'),
+		initSettings(clients),
 	]);
+	const wakeup = await initWakeup(clients, (user) => settings.enabled(user, 'time'));
 
 	eventClient.on('message', async (message) => {
 		// when a message is changed (eg. link preview is loaded),
@@ -112,6 +120,25 @@ export default async function ({eventClient, webClient: slack}: SlackInterface) 
 		const { channel, text, user, ts: timestamp, attachments } =
 			isChanged ? { ...message, ...message.message } as any : message;
 		if (!text) {
+			return;
+		}
+		if (message.subtype === undefined && user && !message.bot_id && text.trim() === 'sushi-bot setting') {
+			await settings.show(channel, user);
+			return;
+		}
+		const command = normalizeClockCommand(text.trim());
+		const canRespond = message.subtype === undefined || message.subtype === 'thread_broadcast';
+		if (canRespond && user && !message.bot_id && /^(?:alias(?:\s|$)|\S+\s+wakeuptime$|\S+time$)/.test(command)) {
+			if (/^precure\s+wakeuptime$/i.test(command)) {
+				await wakeup.sendPrecure(user, channel, message.thread_ts);
+				return;
+			}
+			const reply = await wakeup.respond(command, channel, user);
+			if (reply) {
+				await slack.chat.postMessage({
+					channel, thread_ts: message.thread_ts, reply_broadcast: message.subtype === 'thread_broadcast', ...reply,
+				});
+			}
 			return;
 		}
 		if (channel.startsWith('D')) {
@@ -194,6 +221,19 @@ export default async function ({eventClient, webClient: slack}: SlackInterface) 
 		}
 		const allText = texts.join('\n');
 
+		async function react(category: ReactionCategory, ...names: string[]) {
+			if (!settings.enabled(user, category)) {
+				return;
+			}
+			for (const name of names) {
+				try {
+					await slack.reactions.add({name, channel, timestamp});
+				} catch (error) {
+					logger.warn(`sushi-bot: failed to add :${name}: (${error.message})`);
+				}
+			}
+		}
+
 		{
 			const rtext = allText.
 				replace(/[鮨鮓]/g, 'すし').
@@ -202,14 +242,7 @@ export default async function ({eventClient, webClient: slack}: SlackInterface) 
 			const cnt = count(rtext, 'すし');
 
 			if (cnt >= 1) {
-				Promise.resolve()
-					.then(() => slack.reactions.add({name: 'sushi', channel, timestamp}))
-					.then(() =>
-						cnt >= 2 &&
-						Promise.resolve()
-						.then(() => slack.reactions.add({name: 'x', channel, timestamp}))
-						.then(() => slack.reactions.add({name: numToEmoji(cnt), channel, timestamp}))
-					);
+				void react('sushi', 'sushi', ...(cnt >= 2 ? ['x', numToEmoji(cnt)] : []));
 
 				if (channel.startsWith('C')) {
 					sushiCounter.add(user, cnt);
@@ -237,7 +270,7 @@ export default async function ({eventClient, webClient: slack}: SlackInterface) 
 				replace(/(ca|(ke|け|ケ)(i|ぃ|い|ｨ|ィ|ｲ|イ|e|ぇ|え|ｪ|ェ|ｴ|エ|-|ー))(ki|ke|き|キ)/gi, 'ケーキ');
 
 			if (rtext.includes("ケーキ")) {
-				slack.reactions.add({name: 'cake', channel, timestamp});
+				void react('cake', 'cake');
 			}
 		}
 
@@ -247,15 +280,7 @@ export default async function ({eventClient, webClient: slack}: SlackInterface) 
 			const cnt = chians.reduce((sum, cur) => sum + count(allText, cur), 0);
 
 			if(cnt >= 1) {
-				Promise.resolve()
-					.then(() => slack.reactions.add({name: 'no_good', channel, timestamp}))
-					.then(() => slack.reactions.add({name: 'shaved_ice', channel, timestamp}))
-					.then(() =>
-						cnt >= 2 &&
-						Promise.resolve()
-						.then(() => slack.reactions.add({name: 'x', channel, timestamp}))
-						.then(() => slack.reactions.add({name: numToEmoji(cnt), channel, timestamp}))
-					);
+				void react('freeze', 'no_good', 'shaved_ice', ...(cnt >= 2 ? ['x', numToEmoji(cnt)] : []));
 
 				if (channel.startsWith('C')) {
 					unlock(user, 'freezing');
@@ -274,8 +299,7 @@ export default async function ({eventClient, webClient: slack}: SlackInterface) 
 				replace(/y/gi, 'yy');
 
 			if (rtext.includes("akouryy")) {
-				slack.reactions.add({name: 'no_good', channel, timestamp});
-				slack.reactions.add({name: 'akouryy', channel, timestamp});
+				void react('akouryy', 'no_good', 'akouryy');
 			}
 		}
 
@@ -283,7 +307,7 @@ export default async function ({eventClient, webClient: slack}: SlackInterface) 
 			const stars = ["欲し", "干し", "ほし", "星", "★", "☆"];
 			for(const star of stars) {
 				if (allText.includes(star)) {
-					slack.reactions.add({name: 'grapes', channel, timestamp});
+					void react('grapes', 'grapes');
 					break;
 				}
 			}
@@ -295,6 +319,9 @@ export default async function ({eventClient, webClient: slack}: SlackInterface) 
 				const reaction = getReactionName(result.score);
 
 				if (result.scoreName === 'asa') {
+					if (!isChanged && !message.bot_id && settings.enabled(user, 'time')) {
+						wakeup.record(user, timestamp, channel, message.channel_type === 'channel');
+					}
 					if (reaction.score > 0) {
 						unlock(user, 'asa');
 					}
@@ -323,22 +350,21 @@ export default async function ({eventClient, webClient: slack}: SlackInterface) 
 					}
 				}
 
-				slack.reactions.add({name: reaction.name, channel, timestamp});
+				await react('time', reaction.name);
 			}
 		}
 
 		{
 			const kasu = 'カス';
 			if (channel === process.env.CHANNEL_SANDBOX && allText.includes(kasu)) {
-				slack.reactions.add({name: 'kasukasu_dance', channel, timestamp});
+				void react('kasu', 'kasukasu_dance');
 				kasuCounter.add(user);
 			}
 		}
 
 		{
 			if(allText.includes(":exercise-done:")||allText.includes(":kintore_houkoku:")){
-				slack.reactions.add({name: 'erai', channel, timestamp})
-				slack.reactions.add({name: 'sugoi', channel, timestamp})
+				void react('exercise', 'erai', 'sugoi');
 	
 				if (channel.startsWith('C')) {
 					unlock(user, 'first-exercise');
@@ -350,13 +376,13 @@ export default async function ({eventClient, webClient: slack}: SlackInterface) 
 
 		{
 			if (allText.match(/twitter(?!\.com)/i)) {
-				slack.reactions.add({name: 'x-logo', channel, timestamp})
+				void react('twitter', 'x-logo');
 			}
 		}
 
 		{
 			if (allText.match(/\bx(?!\.com)\b/i)) {
-				slack.reactions.add({ name: 'twitter', channel, timestamp})
+				void react('twitter', 'twitter');
 			}
 		}
 	});

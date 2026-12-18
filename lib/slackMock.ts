@@ -90,6 +90,7 @@ class MockTeamEventClient extends EventEmitter {
 }
 
 class MockMessageClient {
+	options = vi.fn();
 	action = vi.fn();
 	viewSubmission = vi.fn();
 	async sendAction(

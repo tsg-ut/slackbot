@@ -478,6 +478,15 @@ const achievements: Achievement[] = [
 	},
 
 	// sushi-bot
+	{
+		id: 'precure-wakeuptime-complete',
+		difficulty: 'medium',
+		title: 'これが、私たちのアンサーだ！',
+		condition: '「名探偵プリキュア！」の変身シーンの動画をコンプリートする',
+		category: 'sushi-bot',
+		counter: 'precure-wakeuptime-video-count',
+		value: 4,
+	},
 
 	{
 		id: 'get-sushi',
