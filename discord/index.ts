@@ -37,6 +37,13 @@ export default async ({webClient: slack, eventClient}: SlackInterface) => {
 			// https://github.com/discordjs/voice/issues/166
 			adapterCreator: channel.guild.voiceAdapterCreator as unknown as DiscordGatewayAdapterCreator,
 		});
+		// Without these, a connection that never becomes Ready makes playback silently do nothing
+		connection.on('stateChange', (oldState, newState) => {
+			log.info(`[voice] connection state: ${oldState.status} -> ${newState.status}`);
+		});
+		connection.on('error', (error) => {
+			log.error(`[voice] connection error: ${error.stack ?? error.message}`);
+		});
 		return connection;
 	};
 
