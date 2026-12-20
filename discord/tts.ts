@@ -115,7 +115,7 @@ export default class TTS extends EventEmitter {
 			} else {
 				this.connection = this.joinVoiceChannelFn(this.lastActiveVoiceChannel);
 			}
-			this.audioPlayer = createAudioPlayer();
+			this.audioPlayer = this.createAudioPlayer();
 			this.subscription = this.connection.subscribe(this.audioPlayer);
 		} else {
 			if (this.users.size === 0) {
@@ -124,6 +124,17 @@ export default class TTS extends EventEmitter {
 				this.connection = null;
 			}
 		}
+	}
+
+	createAudioPlayer() {
+		const audioPlayer = createAudioPlayer();
+		audioPlayer.on('stateChange', (oldState, newState) => {
+			log.info(`[TTS] audio player state: ${oldState.status} -> ${newState.status}`);
+		});
+		audioPlayer.on('error', (error) => {
+			log.error(`[TTS] audio player error: ${error.stack ?? error.message}`);
+		});
+		return audioPlayer;
 	}
 
 	destroy() {
@@ -161,7 +172,7 @@ export default class TTS extends EventEmitter {
 				} else {
 					this.connection = this.joinVoiceChannelFn(this.lastActiveVoiceChannel);
 				}
-				this.audioPlayer = createAudioPlayer();
+				this.audioPlayer = this.createAudioPlayer();
 				this.subscription = this.connection.subscribe(this.audioPlayer);
 			}
 			log.info('[TTS] unpause - connected');
